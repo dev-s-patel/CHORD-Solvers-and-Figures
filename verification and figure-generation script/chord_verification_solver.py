@@ -37,20 +37,46 @@ M_nu = np.sqrt(dm21_exp / (s_nu[1] ** 4 - s_nu[0] ** 4))
 m_nu = M_nu * (s_nu ** 2)
 dm31_pred = m_nu[2] ** 2 - m_nu[0] ** 2
 
-# PMNS TM_1 + |U_{mu i}| = |U_{tau i}| observables
-s13_sq = 1.0 / 45.0
-c13_sq = 1.0 - s13_sq
-s12_sq = 1.0 - 2.0 / (3.0 * c13_sq)  # 7/22
-Ue1_sq, Ue2_sq, Ue3_sq = 2.0 / 3.0, 14.0 / 45.0, 1.0 / 45.0
+# Root-space PMNS derivation from Delta_theta = pi/12 in the (|2>, |a>) plane
+omega = np.exp(2j * np.pi / 3.0)
+F3 = np.array([
+    [1.0, 1.0, 1.0],
+    [1.0, omega, omega ** 2],
+    [1.0, omega ** 2, omega],
+], dtype=complex) / np.sqrt(3.0)
+
+v_s = np.array([1.0, 1.0, 0.0]) / np.sqrt(2.0)
+v_2 = np.array([0.0, 0.0, 1.0])
+v_a = np.array([1.0, -1.0, 0.0]) / np.sqrt(2.0)
+
+d_theta = np.pi / 12.0
+v1 = v_s
+v2 = np.cos(d_theta) * v_2 - np.sin(d_theta) * v_a
+v3 = np.sin(d_theta) * v_2 + np.cos(d_theta) * v_a
+V_root = np.column_stack([v1, v2, v3])
+
+P_lep = np.diag([1.0, np.exp(-1j * np.pi / 3.0), np.exp(1j * np.pi / 3.0)])
+U_pmns = P_lep.conj().T @ F3.conj().T @ V_root
+assert np.allclose(U_pmns.conj().T @ U_pmns, np.eye(3), atol=1e-12)
+assert np.allclose(np.abs(U_pmns[1, :]), np.abs(U_pmns[2, :]), atol=1e-12)
+
+U2 = np.abs(U_pmns) ** 2
+Ue1_sq, Ue2_sq, Ue3_sq = U2[0, 0], U2[0, 1], U2[0, 2]
+s13_sq = Ue3_sq
+s12_sq = Ue2_sq / (1.0 - s13_sq)
+s23_sq = U2[1, 2] / (1.0 - s13_sq)
+J_cp = np.imag(U_pmns[0, 0] * U_pmns[1, 1] * np.conj(U_pmns[0, 1]) * np.conj(U_pmns[1, 0]))
+
 m_beta = np.sqrt(Ue1_sq * m_nu[0] ** 2 + Ue2_sq * m_nu[1] ** 2 + Ue3_sq * m_nu[2] ** 2)
 m_bb_min = max(0.0, Ue2_sq * m_nu[1] - Ue1_sq * m_nu[0] - Ue3_sq * m_nu[2])
 m_bb_max = Ue1_sq * m_nu[0] + Ue2_sq * m_nu[1] + Ue3_sq * m_nu[2]
 
-print("\n=== 2. NEUTRINO PREDICTIONS (NORMAL ORDERING) ===")
+print("\n=== 2. NEUTRINO PREDICTIONS (NORMAL ORDERING & ROOT-SPACE PMNS) ===")
 print(f"R_nu      = dm31^2 / dm21^2 = {R_nu:.2f} (NuFIT 5.3: 33.89)")
 print(f"m1        = {m_nu[0]*1e3:.4f} meV, m2 = {m_nu[1]*1e3:.4f} meV, m3 = {m_nu[2]*1e3:.4f} meV")
 print(f"Sum(m_nu) = {np.sum(m_nu)*1e3:.2f} meV ({np.sum(m_nu):.5f} eV)")
 print(f"dm31^2    = {dm31_pred:.4e} eV^2")
+print(f"s13^2     = {s13_sq:.6f} | s12^2 = {s12_sq:.6f} | s23^2 = {s23_sq:.6f} | J_CP = {J_cp:.6f}")
 print(f"m_beta    = {m_beta*1e3:.4f} meV | m_bb range = [{m_bb_min*1e3:.4f}, {m_bb_max*1e3:.4f}] meV")
 
 # ==============================================================================
