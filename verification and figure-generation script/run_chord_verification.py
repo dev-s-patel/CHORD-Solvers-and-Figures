@@ -1,43 +1,81 @@
 import numpy as np
 from scipy.integrate import solve_bvp
+from scipy.linalg import expm
 import matplotlib.pyplot as plt
 
 trapz = getattr(np, "trapezoid", getattr(np, "trapz", None))
 
 # ==============================================================================
-# 1. CHARGED LEPTON CASIMIR-KOIDE SPECTRUM (delta_B = C2(3)/(2*C2(8)) = 2/9)
+# 1. CHARGED LEPTONS: 1 (+) 8 EQUIPARTITION & RELATIVE CASIMIR HOLONOMY (2*dB = 4/9)
 # ==============================================================================
-m_e_exp = 0.51099895
-m_mu_exp = 105.6583755
-m_tau_exp = 1776.86
+m_e_exp = 0.51099895   # MeV (PDG 2024)
+m_mu_exp = 105.6583755 # MeV
+m_tau_exp = 1776.86    # MeV (+/- 0.12 MeV)
+m_tau_err = 0.12
 
-dB = 2.0 / 9.0
+C2_fund = 4.0 / 3.0    # C_2(3)
+C2_adj = 3.0           # C_2(8)
+rel_holonomy = C2_fund / C2_adj  # 2 * delta_B = 4/9
+dB = 0.5 * rel_holonomy          # delta_B = 2/9 rad
 theta_ell = 2.0 * np.pi / 3.0 + dB
+
+P_cyc = np.array([
+    [0.0, 0.0, 1.0],
+    [1.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0],
+])
+r_eq = 1.0 / np.sqrt(2.0)
+
 s_ell = np.array([1.0 + np.sqrt(2.0) * np.cos(theta_ell + 2.0 * np.pi * n / 3.0) for n in range(3)])
 M0 = m_e_exp / (s_ell[0] ** 2)
 m_ell_pred = M0 * (s_ell ** 2)
 
-print("=== 1. CHARGED LEPTONS (theta_ell = 2*pi/3 + 2/9) ===")
+# Verify 1 (+) 8 trace-norm equipartition and exact Koide Q = 2/3
+S_1 = np.sqrt(M0) * np.eye(3)
+S_8 = np.sqrt(M0) * r_eq * (np.exp(1j * theta_ell) * P_cyc + np.exp(-1j * theta_ell) * P_cyc.T)
+S_ell = S_1 + S_8
+assert np.isclose(np.real(np.trace(S_8 @ S_8)), np.real(np.trace(S_1 @ S_1)), rtol=1e-14)
+Q_koide = np.sum(m_ell_pred) / (np.sum(np.sqrt(m_ell_pred)) ** 2)
+assert np.isclose(Q_koide, 2.0 / 3.0, atol=1e-14)
+
+print("=== 1. CHARGED LEPTONS (2*delta_B = C2(3)/C2(8) = 4/9, Q_Koide = 2/3) ===")
+print(f"2*delta_B = {rel_holonomy:.8f} rad | delta_B = {dB:.8f} rad | Q_Koide = {Q_koide:.12f}")
 print(f"M0  = {M0:.4f} MeV")
 print(f"e   = {m_ell_pred[0]:.6f} MeV (input)")
 print(f"mu  = {m_ell_pred[1]:.4f} MeV (PDG: {m_mu_exp:.4f} MeV, err: {abs(m_ell_pred[1]-m_mu_exp)/m_mu_exp*100:.4f}%)")
-print(f"tau = {m_ell_pred[2]:.2f} MeV (PDG: {m_tau_exp:.2f} MeV, err: {abs(m_ell_pred[2]-m_tau_exp)/m_tau_exp*100:.4f}%)")
+print(f"tau = {m_ell_pred[2]:.2f} MeV (PDG: {m_tau_exp:.2f} MeV, err: {abs(m_ell_pred[2]-m_tau_exp)/m_tau_exp*100:.4f}%, "
+      f"pull: {(m_ell_pred[2]-m_tau_exp)/m_tau_err:+.2f}sigma)")
 
 # ==============================================================================
-# 2. NEUTRINO PREDICTIONS (theta_nu = theta_ell + pi/12 = 3*pi/4 + 2/9)
+# 2. NEUTRINO SPECTRUM, UV DELTA L = 2 SEESAW ANCHORING & PROJECTED PMNS
 # ==============================================================================
-dm21_exp = 7.42e-5  # eV^2
-theta_nu = 3.0 * np.pi / 4.0 + dB
+dm21_exp = 7.42e-5  # eV^2 (NuFIT 5.3)
+d_theta = np.pi / 12.0
+theta_nu_0 = 3.0 * np.pi / 4.0
+theta_nu = theta_nu_0 + dB
+
+# Verify vanishing determinant at neutral base vacuum theta_nu^(0) = 3*pi/4
+S_nu0 = np.eye(3) + r_eq * (np.exp(1j * theta_nu_0) * P_cyc + np.exp(-1j * theta_nu_0) * P_cyc.T)
+assert np.isclose(np.abs(np.linalg.det(S_nu0)), 0.0, atol=1e-14)
+
 s_nu_raw = np.array([1.0 + np.sqrt(2.0) * np.cos(theta_nu + 2.0 * np.pi * n / 3.0) for n in range(3)])
 idx = np.argsort(s_nu_raw ** 2)
 s_nu = s_nu_raw[idx]
 
 R_nu = (s_nu[2] ** 4 - s_nu[0] ** 4) / (s_nu[1] ** 4 - s_nu[0] ** 4)
-M_nu = np.sqrt(dm21_exp / (s_nu[1] ** 4 - s_nu[0] ** 4))
+M_nu = np.sqrt(dm21_exp / (s_nu[1] ** 4 - s_nu[0] ** 4))  # eV
 m_nu = M_nu * (s_nu ** 2)
 dm31_pred = m_nu[2] ** 2 - m_nu[0] ** 2
 
-# Root-space PMNS derivation from Delta_theta = pi/12 in the (|2>, |a>) plane
+# UV Delta L = 2 seesaw scale anchoring (GeV)
+M0_GeV = M0 * 1e-3
+M_nu_GeV = M_nu * 1e-9
+scale_ratio = M_nu_GeV / M0_GeV
+Lambda_seesaw_GeV = (M0_GeV ** 2) / M_nu_GeV             # Type-I: M_nu ~ M_0^2 / Lambda_seesaw
+Lambda_UV_TeV = np.sqrt((M0_GeV ** 3) / M_nu_GeV) * 1e-3 # Double-seesaw: M_nu ~ M_0^3 / Lambda_UV^2
+assert 3.34 < Lambda_UV_TeV < 1910.0  # Cleanly inside [Lambda_core, Lambda_Landau] perturbative window
+
+# Root-space PMNS derivation via projected Z_3 cyclic tunneling generator G_2a
 omega = np.exp(2j * np.pi / 3.0)
 F3 = np.array([
     [1.0, 1.0, 1.0],
@@ -45,15 +83,40 @@ F3 = np.array([
     [1.0, omega ** 2, omega],
 ], dtype=complex) / np.sqrt(3.0)
 
+G_roots = np.array([
+    [ 1.0, -0.5,  0.5],
+    [-0.5,  1.0,  0.5],
+    [ 0.5,  0.5,  1.0],
+])
+M_geom = np.ones((3, 3)) - 2.0 * G_roots
+Sigma_fold = np.array([
+    [0.0, 1.0, 0.0],
+    [1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0],
+])
+
 v_s = np.array([1.0, 1.0, 0.0]) / np.sqrt(2.0)
 v_2 = np.array([0.0, 0.0, 1.0])
 v_a = np.array([1.0, -1.0, 0.0]) / np.sqrt(2.0)
 
-d_theta = np.pi / 12.0
-v1 = v_s
-v2 = np.cos(d_theta) * v_2 - np.sin(d_theta) * v_a
-v3 = np.sin(d_theta) * v_2 + np.cos(d_theta) * v_a
-V_root = np.column_stack([v1, v2, v3])
+assert np.allclose(M_geom @ v_s, +1.0 * v_s) and np.allclose(Sigma_fold @ v_s, +1.0 * v_s)
+assert np.allclose(M_geom @ v_2, -1.0 * v_2) and np.allclose(Sigma_fold @ v_2, +1.0 * v_2)
+assert np.allclose(M_geom @ v_a, -3.0 * v_a) and np.allclose(Sigma_fold @ v_a, -1.0 * v_a)
+
+# Exact projected SO(2) generator G_2a = (1/sqrt(2)) Q_perp (P - P^T) Q_perp
+Q_perp = np.eye(3) - np.outer(v_s, v_s)
+G_2a = (1.0 / np.sqrt(2.0)) * (Q_perp @ (P_cyc - P_cyc.T) @ Q_perp)
+assert np.allclose(G_2a, np.outer(v_a, v_2) - np.outer(v_2, v_a), atol=1e-14)
+assert np.allclose(G_2a @ v_s, np.zeros(3), atol=1e-14)
+
+V_base = np.column_stack([v_s, v_2, v_a])
+V_root = expm(-d_theta * G_2a) @ V_base
+V_root_analytic = np.column_stack([
+    v_s,
+    np.cos(d_theta) * v_2 - np.sin(d_theta) * v_a,
+    np.sin(d_theta) * v_2 + np.cos(d_theta) * v_a,
+])
+assert np.allclose(V_root, V_root_analytic, atol=1e-14)
 
 P_lep = np.diag([1.0, np.exp(-1j * np.pi / 3.0), np.exp(1j * np.pi / 3.0)])
 U_pmns = P_lep.conj().T @ F3.conj().T @ V_root
@@ -67,20 +130,30 @@ s12_sq = Ue2_sq / (1.0 - s13_sq)
 s23_sq = U2[1, 2] / (1.0 - s13_sq)
 J_cp = np.imag(U_pmns[0, 0] * U_pmns[1, 1] * np.conj(U_pmns[0, 1]) * np.conj(U_pmns[1, 0]))
 
+# Assert exact closed-form radical identities
+assert np.isclose(Ue1_sq, 2.0 / 3.0, atol=1e-14)
+assert np.isclose(s13_sq, (2.0 - np.sqrt(3.0)) / 12.0, atol=1e-14)
+assert np.isclose(s12_sq, (17.0 + 8.0 * np.sqrt(3.0)) / 97.0, atol=1e-14)
+assert np.isclose(s23_sq, 0.5, atol=1e-14)
+assert np.isclose(J_cp, -np.sqrt(6.0) / 72.0, atol=1e-14)
+
 m_beta = np.sqrt(Ue1_sq * m_nu[0] ** 2 + Ue2_sq * m_nu[1] ** 2 + Ue3_sq * m_nu[2] ** 2)
 m_bb_min = max(0.0, Ue2_sq * m_nu[1] - Ue1_sq * m_nu[0] - Ue3_sq * m_nu[2])
 m_bb_max = Ue1_sq * m_nu[0] + Ue2_sq * m_nu[1] + Ue3_sq * m_nu[2]
 
-print("\n=== 2. NEUTRINO PREDICTIONS (NORMAL ORDERING & ROOT-SPACE PMNS) ===")
-print(f"R_nu      = dm31^2 / dm21^2 = {R_nu:.2f} (NuFIT 5.3: 33.89)")
-print(f"m1        = {m_nu[0]*1e3:.4f} meV, m2 = {m_nu[1]*1e3:.4f} meV, m3 = {m_nu[2]*1e3:.4f} meV")
-print(f"Sum(m_nu) = {np.sum(m_nu)*1e3:.2f} meV ({np.sum(m_nu):.5f} eV)")
-print(f"dm31^2    = {dm31_pred:.4e} eV^2")
-print(f"s13^2     = {s13_sq:.6f} | s12^2 = {s12_sq:.6f} | s23^2 = {s23_sq:.6f} | J_CP = {J_cp:.6f}")
-print(f"m_beta    = {m_beta*1e3:.4f} meV | m_bb range = [{m_bb_min*1e3:.4f}, {m_bb_max*1e3:.4f}] meV")
+print("\n=== 2. NEUTRINO PREDICTIONS, SEESAW ANCHORING & PROJECTED PMNS ===")
+print(f"M_nu / M_0      = {scale_ratio:.4e}")
+print(f"Lambda_seesaw   = {Lambda_seesaw_GeV:.2e} GeV (Type-I dim-5)")
+print(f"Lambda_UV       = {Lambda_UV_TeV:.1f} TeV (Double-seesaw dim-6; inside [3.34 TeV, 1.91 PeV])")
+print(f"R_nu            = dm31^2 / dm21^2 = {R_nu:.2f} (NuFIT 5.3: 33.89 +/- 0.85)")
+print(f"m1              = {m_nu[0]*1e3:.4f} meV, m2 = {m_nu[1]*1e3:.4f} meV, m3 = {m_nu[2]*1e3:.4f} meV")
+print(f"Sum(m_nu)       = {np.sum(m_nu)*1e3:.2f} meV ({np.sum(m_nu):.5f} eV)")
+print(f"dm31^2          = {dm31_pred:.4e} eV^2")
+print(f"s13^2 = {s13_sq:.6f} | s12^2 = {s12_sq:.6f} | s23^2 = {s23_sq:.6f} | J_CP = {J_cp:.6f}")
+print(f"m_beta          = {m_beta*1e3:.4f} meV | m_bb range = [{m_bb_min*1e3:.4f}, {m_bb_max*1e3:.4f}] meV")
 
 # ==============================================================================
-# 3. QUENCHED Q=1 SKYRME-DIRAC RADIAL BVP (CORE CO-LOCALIZATION)
+# 3. QUENCHED Q=1 SKYRME-DIRAC RADIAL BVP (CORE CO-LOCALIZATION, xi in [1e-4, 25])
 # ==============================================================================
 def skyrme_ode(xi, y):
     F, Fp = y
@@ -140,12 +213,12 @@ for M_tilde in M_scan:
         E_over_M_12 = sol_psi.p[0] / M_tilde
         rho_spin_12 = r_sp
 
-print("\n=== 3. QUENCHED SKYRME-DIRAC BVP CORE CO-LOCALIZATION ===")
+print("\n=== 3. QUENCHED SKYRME-DIRAC BVP CORE CO-LOCALIZATION (xi in [1e-4, 25]) ===")
 print(f"Virial ratio I2 / I4 = {I2 / I4:.5f}")
 print(f"At M_tilde = 1.2: Bound E/M = {E_over_M_12:.6f}, Core Overlap = {overlaps[5]:.6f} ({overlaps[5]*100:.2f}%)")
 
 # ==============================================================================
-# 4. UNQUENCHED COUPLED 4-ODE BACKREACTION BVP & GENERALIZED VIRIAL CHECK
+# 4. UNQUENCHED COUPLED 4-ODE BACKREACTION BVP (xi in [1e-3, 18])
 # ==============================================================================
 def solve_unquenched_bvp(M_tilde=1.2, alpha_br=1.0, xi_min=1e-3, xi_max=18.0, prev_sol=None):
     xg = np.linspace(xi_min, xi_max, 400)
@@ -212,6 +285,7 @@ def solve_unquenched_bvp(M_tilde=1.2, alpha_br=1.0, xi_min=1e-3, xi_max=18.0, pr
     return sol, {
         "converged": sol.success,
         "E_over_M": E_tilde / M_tilde,
+        "naive_virial": I2_u / I4_u,
         "gen_virial": gen_virial,
         "overlap": overlap,
     }
@@ -219,14 +293,15 @@ def solve_unquenched_bvp(M_tilde=1.2, alpha_br=1.0, xi_min=1e-3, xi_max=18.0, pr
 print("\n=== 4. UNQUENCHED COUPLED BVP & GENERALIZED DERRICK VIRIAL ===")
 sol_q, res_q = solve_unquenched_bvp(1.2, alpha_br=0.0)
 sol_u1, res_u1 = solve_unquenched_bvp(1.2, alpha_br=1.0, prev_sol=sol_q)
-sol_u2, res_u2 = solve_unquenched_bvp(1.2, alpha_br=5.45 ** 2 / (4 * np.pi), prev_sol=sol_u1)
+sol_u2, res_u2 = solve_unquenched_bvp(1.2, alpha_br=5.45 ** 2 / (4.0 * np.pi), prev_sol=sol_u1)
 
 for label, r in [
     ("Quenched (alpha=0)     ", res_q),
     ("Unquenched (alpha=1.0) ", res_u1),
     ("Unquenched (e_S=5.45)  ", res_u2),
 ]:
-    print(f"{label} | ok={r['converged']} | E/M={r['E_over_M']:+.5f} | GenVirial={r['gen_virial']:.5f} | Overlap={r['overlap']:.2f}%")
+    print(f"{label} | ok={r['converged']} | E/M={r['E_over_M']:+.5f} | Naive={r['naive_virial']:.5f} "
+          f"| GenVirial={r['gen_virial']:.5f} | Overlap={r['overlap']:.2f}%")
 
 print("\n--- Unquenched Coupling Window Scan (M_tilde in [0.8, 2.0], alpha_br = 1.0) ---")
 prev_u = None
@@ -235,46 +310,53 @@ for M_t in [0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0]:
     print(f"M_tilde={M_t:.1f} | E/M={r['E_over_M']:+.5f} | GenVirial={r['gen_virial']:.5f} | Overlap={r['overlap']:.2f}%")
 
 # ==============================================================================
-# 5. GENERATE HIGH-RESOLUTION FIGURES FOR CHORD.TEX
+# 5. GENERATE CLEAN PUBLICATION-GRADE FIGURES FOR CHORD
 # ==============================================================================
-fig1, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.5))
+plt.rcParams.update({
+    "font.family": "serif",
+    "font.size": 10.0,
+    "axes.labelsize": 10.5,
+    "axes.titlesize": 11.2,
+})
+
+fig1, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.5), dpi=300)
 ax1.plot(xi_fine, rho_sol, color="#0f4c81", lw=2.2, label=r"Axial-Torsion Core $\rho_{\mathrm{sol}}(\xi)$")
 ax1.plot(xi_fine, rho_spin_12, color="#d95f02", ls="--", lw=2.0, label=r"Bound $K=0$ Spinor $\rho_{\mathrm{spin}}(\xi)$ ($\tilde{M}=1.2$)")
 ax1.fill_between(xi_fine, np.minimum(rho_sol, rho_spin_12), color="#1b7837", alpha=0.18, label=rf"Overlap $= {overlaps[5]*100:.2f}\%$")
 ax1.set_xlim(0, 6.0)
 ax1.set_xlabel(r"Dimensionless Radius $\xi = e_S f_{\mathrm{frame}} r$")
 ax1.set_ylabel("Normalized Radial Density")
-ax1.set_title("(a) Soliton--Spinor Core Co-Localization")
-ax1.legend(fontsize=8.5)
-ax1.grid(True, alpha=0.3)
+ax1.set_title("(a) Soliton\u2013Spinor Core Co-Localization")
+ax1.legend(fontsize=8.5, framealpha=0.95)
+ax1.grid(True, ls="--", alpha=0.3)
 
 ax2.plot(M_scan, np.array(overlaps) * 100.0, "o-", color="#1b7837", lw=2.0, markersize=4.5)
-ax2.axvspan(0.8, 2.0, color="gray", alpha=0.12, label="Natural Coupling Window (95.2%--99.0%)")
-ax2.set_xlabel(r"Dimensionless Yukawa--Torsion Coupling $\tilde{M}$")
+ax2.axvspan(0.8, 2.0, color="gray", alpha=0.12, label="Natural Coupling Window (95.2%\u201399.0%)")
+ax2.set_xlabel(r"Dimensionless Yukawa–Torsion Coupling $\tilde{M}$")
 ax2.set_ylabel("Bhattacharyya Core Overlap (%)")
 ax2.set_title("(b) Co-Localization Stability Across Coupling")
 ax2.set_ylim(90, 100)
-ax2.legend(fontsize=8.5)
-ax2.grid(True, alpha=0.3)
+ax2.legend(fontsize=8.5, framealpha=0.95)
+ax2.grid(True, ls="--", alpha=0.3)
 
-plt.tight_layout()
-plt.savefig("CHORD_Core_Colocalization.png", dpi=300)
+fig1.tight_layout()
+fig1.savefig("CHORD_Core_Colocalization.png", dpi=300, bbox_inches="tight")
 plt.close(fig1)
 
-fig2, (bx1, bx2) = plt.subplots(1, 2, figsize=(11.5, 4.5))
+fig2, (bx1, bx2) = plt.subplots(1, 2, figsize=(11.5, 4.5), dpi=300)
 gens = [r"$e$ ($n=0$)", r"$\mu$ ($n=1$)", r"$\tau$ ($n=2$)"]
 m_exp_arr = [m_e_exp, m_mu_exp, m_tau_exp]
 x = np.arange(len(gens))
 w = 0.34
-bx1.bar(x - w / 2, m_ell_pred, width=w, color="#0f4c81", label=r"Casimir--Koide ($\theta_\ell = \frac{2\pi}{3} + \frac{2}{9}$)")
+bx1.bar(x - w / 2, m_ell_pred, width=w, color="#0f4c81", label=r"Casimir–Koide ($\theta_\ell = \frac{2\pi}{3} + \frac{2}{9}$)")
 bx1.bar(x + w / 2, m_exp_arr, width=w, color="#d95f02", label="PDG Experimental")
 bx1.set_yscale("log")
 bx1.set_xticks(x)
 bx1.set_xticklabels(gens)
 bx1.set_ylabel("Pole Mass (MeV, log scale)")
 bx1.set_title("(a) Charged-Lepton Mass Hierarchy")
-bx1.legend(fontsize=8.5)
-bx1.grid(True, which="both", alpha=0.3)
+bx1.legend(fontsize=8.5, framealpha=0.95)
+bx1.grid(True, which="both", ls="--", alpha=0.3)
 
 theta_grid = np.linspace(2.45, 2.70, 500)
 R_vals = []
@@ -291,11 +373,12 @@ bx2.set_xlabel(r"Neutrino Flavor Holonomy Phase $\theta_\nu$ (rad)")
 bx2.set_ylabel(r"Splitting Ratio $\Delta m_{31}^2 / \Delta m_{21}^2$")
 bx2.set_title("(b) Neutrino Splitting Ratio")
 bx2.set_ylim(10, 80)
-bx2.legend(fontsize=8.2, loc="upper left")
-bx2.grid(True, alpha=0.3)
+bx2.legend(fontsize=8.2, loc="upper left", framealpha=0.95)
+bx2.grid(True, ls="--", alpha=0.3)
 
-plt.tight_layout()
-plt.savefig("CHORD_Flavor_Predictions.png", dpi=300)
+fig2.tight_layout()
+fig2.savefig("CHORD_Flavor_Predictions.png", dpi=300, bbox_inches="tight")
 plt.close(fig2)
 
-print("\nSaved figures: CHORD_Core_Colocalization.png & CHORD_Flavor_Predictions.png")
+print("\n[PASS] All algebraic & BVP assertions passed.")
+print("[SAVED] CHORD_Core_Colocalization.png & CHORD_Flavor_Predictions.png")
