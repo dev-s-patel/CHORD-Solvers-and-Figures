@@ -25,10 +25,11 @@ This repository verifies the complete analytical and numerical pipeline for thre
 
 ```text
 CHORD-Solvers-and-Figures/
-|-- run_chord_verification.py
-|-- CHORD_Core_Colocalization.png
-|-- CHORD_Flavor_Predictions.png
-`-- README.md
+|-- README.md
+`-- verification and figure-generation script/
+    |-- run_chord_verification.py
+    |-- CHORD_Core_Colocalization.png
+    `-- CHORD_Flavor_Predictions.png
 ```
 
 ---
@@ -55,7 +56,7 @@ CHORD-Solvers-and-Figures/
 Requires Python 3 with `numpy`, `scipy`, and `matplotlib`:
 
 ```bash
-python3 run_chord_verification.py
+python3 "verification and figure-generation script/run_chord_verification.py"
 ```
 
 Executing the script asserts all algebraic identities (1 ⊕ 8 equipartition, Q_Koide = 2/3, det S(3π/4) = 0, projected G_2a rotation, and radical PMNS formulas), runs both quenched and unquenched Skyrme–Dirac BVP solvers, prints the full benchmark summary, and regenerates `CHORD_Core_Colocalization.png` and `CHORD_Flavor_Predictions.png`.
